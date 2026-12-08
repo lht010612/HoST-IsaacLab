@@ -7,7 +7,7 @@ import torch
 
 from .logging import TrainingLogger
 from .logging_config import resolve_logging_config
-from .diagnostics import format_diagnostics
+from .console import format_iteration
 
 from .rl.algorithms import PPO
 from .rl.modules import ActorCritic
@@ -60,6 +60,9 @@ class HoSTRunner:
                               "device": str(self.device), "start_iteration": self.iteration,
                               "requested_iterations": iterations, "steps_per_env": self.steps_per_env}}
         groups = self.env_cfg.rewards.reward_groups
+        start_iteration = self.iteration
+        target_iteration = start_iteration + iterations
+        session_start = time.monotonic()
         episode_returns = torch.zeros(self.env.num_envs, len(groups), device=self.device)
         episode_lengths = torch.zeros(self.env.num_envs, device=self.device)
         with TrainingLogger(self.log_dir, config, **self.logging_cfg) as logger:
@@ -126,12 +129,8 @@ class HoSTRunner:
                     metrics.update({"Episode/return_" + group: value / completed_count
                                     for group, value in zip(groups, completed_returns.tolist())})
                 logger.log(self.iteration, metrics)
-                print(f"Iteration {self.iteration}: reward={mean_reward:.4f}, "
-                      f"value_loss={value_loss:.4f}, policy_loss={policy_loss:.4f}, time={time.monotonic() - start:.2f}s", flush=True)
-                print("  Reward groups: " + ", ".join(f"{group}={value:+.4f}" for group, value in zip(groups, group_means)), flush=True)
-                details = format_diagnostics(metrics)
-                if details:
-                    print(details, flush=True)
+                print(format_iteration(self.iteration, target_iteration, metrics,
+                                       time.monotonic() - session_start, self.iteration - start_iteration), flush=True)
                 if self.iteration % self.train_cfg.runner.save_interval == 0:
                     self.save(self.log_dir / f"model_{self.iteration}.pt")
             checkpoint_path = self.log_dir / f"model_{self.iteration}.pt"

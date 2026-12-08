@@ -57,9 +57,9 @@ class DiagnosticTests(unittest.TestCase):
         self.assertEqual(metrics["Physics/upright"], 1)
         self.assertEqual(state.diagnostics.consume(), {})
         text = format_diagnostics(metrics)
-        self.assertIn("Task factor", text)
+        self.assertIn("Task factors", text)
         self.assertIn("regu_action_rate", text)
-        self.assertIn("torque_peak=10.000Nm", text)
+        self.assertRegex(text, r"Physics/torque_peak\s*: 10\.000000 Nm")
 
     def test_diagnostics_do_not_consume_rng_or_change_reward_state(self):
         state = make_state("g1_ground", 2, randomize=False)

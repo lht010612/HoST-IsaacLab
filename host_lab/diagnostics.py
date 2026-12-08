@@ -62,21 +62,36 @@ class RolloutDiagnostics:
         return result
 
 
-def format_diagnostics(metrics):
-    """Compact, unit-labeled text for one update; every active term stays visible."""
+def format_diagnostics(metrics, label_width=52, width=88):
+    """One metric per row, grouped by meaning; every active term stays visible."""
     lines = []
-    factors = [(key.split("/", 1)[1], value) for key, value in metrics.items() if key.startswith("TaskFactor/")]
+
+    def section(title):
+        lines.extend(["", f" {title} ".center(width, "-")])
+
+    def row(label, value, unit="", signed=False):
+        # Keep small penalty contributions visible instead of rounding to zero.
+        notation = ".6e" if 0 < abs(value) < 1e-4 else ".6f"
+        text = format(value, ("+" if signed else "") + notation)
+        lines.append(f"{label:>{label_width}}: {text}" + (f" {unit}" if unit else ""))
+
+    factors = [(key, value) for key, value in metrics.items() if key.startswith("TaskFactor/")]
     if factors:
-        lines.append("  Task factor means (multiply per sample): " + ", ".join(f"{name}={value:.4f}" for name, value in factors))
+        section("Task factors (multiply per sample, then average)")
+        for key, value in factors:
+            row(key, value)
     for group in ("regu", "style", "target"):
-        terms = [(key.split("/", 1)[1], value) for key, value in metrics.items()
+        terms = [(key, value) for key, value in metrics.items()
                  if key.startswith("RewardTerm/" + group + "_")]
-        for offset in range(0, len(terms), 4):
-            chunk = terms[offset:offset + 4]
-            lines.append("  " + group + ": " + ", ".join(f"{name}={value:+.3e}" for name, value in chunk))
+        if terms:
+            section(f"Reward terms: {group} (weighted, mean per step)")
+            for key, value in terms:
+                row(key, value, signed=True)
     labels = (
         ("head_above_feet", "Physics/head_above_feet_m", "m"),
-        ("base_height", "Physics/base_height_m", "m"), ("upright", "Physics/upright", ""),
+        ("base_height", "Physics/base_height_m", "m"),
+        ("base_above_feet", "Physics/base_above_feet_m", "m"),
+        ("upright", "Physics/upright", ""),
         ("v_xy", "Physics/linear_speed_xy_mps", "m/s"),
         ("omega_xy", "Physics/angular_speed_xy_radps", "rad/s"),
         ("joint_speed_rms", "Physics/joint_speed_rms_radps", "rad/s"),
@@ -84,12 +99,18 @@ def format_diagnostics(metrics):
         ("torque_peak", "Physics/torque_peak_nm", "Nm"),
         ("action_delta_rms", "Physics/action_delta_rms", ""),
         ("joint_limit_excess", "Physics/joint_limit_excess_rad", "rad"),
+        ("above_height_gate_fraction", "Physics/above_height_gate_fraction", ""),
     )
-    physical = [f"{name}={metrics[key]:.3f}{unit}" for name, key, unit in labels if key in metrics]
-    for offset in range(0, len(physical), 4):
-        lines.append("  Physics: " + ", ".join(physical[offset:offset + 4]))
-    if "Control/action_scale" in metrics:
-        lines.append(f"  Control: action_scale={metrics['Control/action_scale']:.3f}, "
-                     f"pull_force={metrics['Control/pull_force_per_body_n']:.1f}N/body, "
-                     f"active={metrics['Control/active_fraction']:.1%}")
+    if any(key in metrics for _, key, _ in labels):
+        section("Physics (rollout statistics)")
+        for name, key, unit in labels:
+            if key in metrics:
+                row("Physics/" + name, metrics[key], unit)
+    controls = (("Control/action_scale", ""), ("Control/pull_force_per_body_n", "N/body"),
+                ("Control/active_fraction", ""))
+    if any(key in metrics for key, _ in controls):
+        section("Control / curriculum")
+        for key, unit in controls:
+            if key in metrics:
+                row(key, metrics[key], unit)
     return "\n".join(lines)
