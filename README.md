@@ -1,4 +1,9 @@
-# HoST: Humanoid Standing-up Control
+# HoST-IsaacLab: Humanoid Standing-up Control
+
+This repository adds an Isaac Lab 2.3 port of all five G1 standing-up tasks to HoST,
+including the original multi-critic PPO and per-term reward/physics diagnostics.
+See [Isaac Lab setup](docs/ISAACLAB.md) and [two-computer GitHub synchronization](docs/GITHUB_SYNC.md).
+The original Isaac Gym implementation and project attribution are preserved below.
 
 [![arXiv](https://img.shields.io/badge/arXiv-2502.08378-brown)](https://arxiv.org/abs/2502.08378)
 [![](https://img.shields.io/badge/Website-%F0%9F%9A%80-yellow)](https://taohuang13.github.io/humanoid-standingup.github.io/)
@@ -7,7 +12,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-purple.svg)]()
 
 
-This is the official PyTorch implementation of the RSS conference paper "[**Learning Humanoid Standing-up Control across Diverse Postures**](https://arxiv.org/abs/2502.08378)" by 
+The original HoST project is the official PyTorch implementation of the RSS conference paper "[**Learning Humanoid Standing-up Control across Diverse Postures**](https://arxiv.org/abs/2502.08378)" by
 
 [Tao Huang](https://taohuang13.github.io/), [Junli Ren](https://renjunli99.github.io/), [Huayi Wang](https://why618188.github.io/), [Zirui Wang](https://scholar.google.com/citations?user=Vc3DCUIAAAAJ&hl=zh-TW), [Qingwei Ben](https://www.qingweiben.com/), [Muning Wen](https://scholar.google.com/citations?user=Zt1WFtQAAAAJ&hl=en), [Xiao Chen](https://xiao-chen.tech/), [Jianan Li](https://github.com/OpenRobotLab/HoST), [Jiangmiao Pang](https://oceanpang.github.io/)
 
@@ -68,6 +73,10 @@ This is the official PyTorch implementation of the RSS conference paper "[**Lear
 
 
 ## 🛠️ Installation Instructions
+
+For the Isaac Lab port of all five G1 tasks, see [Isaac Lab instructions](docs/ISAACLAB.md).
+It uses a separate environment and the `./host_lab.sh` entry point.
+
 Clone this repository:
 ```bash
 git clone https://github.com/OpenRobotLab/HoST.git

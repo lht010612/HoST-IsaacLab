@@ -30,10 +30,11 @@
 
 import time
 import os
+import sys
+from pathlib import Path
 from collections import deque
 import statistics
 
-from torch.utils.tensorboard import SummaryWriter
 import torch
 
 from rsl_rl.algorithms import PPO
@@ -48,13 +49,16 @@ class OnPolicyRunner:
                  env_cfg,
                  train_cfg,
                  log_dir=None,
-                 device='cpu'):
+                 device='cpu',
+                 logging_cfg=None):
 
         self.cfg=train_cfg["runner"]
         self.alg_cfg = train_cfg["algorithm"]
         self.policy_cfg = train_cfg["policy"]
         self.device = device
         self.env = env
+        self.env_cfg = env_cfg
+        self.logging_cfg = logging_cfg
         self.num_critics = env_cfg.rewards.num_reward_groups
         self.reward_group_weights = env_cfg.rewards.reward_group_weights
         if self.env.num_privileged_obs is not None:
@@ -85,9 +89,35 @@ class OnPolicyRunner:
         _, _ = self.env.reset()
     
     def learn(self, num_learning_iterations, init_at_random_ep_len=False):
-        # initialize writer
-        if self.log_dir is not None and self.writer is None:
-            self.writer = SummaryWriter(log_dir=self.log_dir, flush_secs=10)
+        # Import the shared logger only for training; play/inference creates no W&B run.
+        host_root = str(Path(__file__).resolve().parents[3])
+        if host_root not in sys.path:
+            sys.path.insert(0, host_root)
+        from host_lab.logging import TrainingLogger
+        from host_lab.logging_config import resolve_logging_config
+
+        exit_code = 1
+        if self.log_dir is not None:
+            options = self.logging_cfg
+            if options is None:
+                options = resolve_logging_config(self.cfg.get("experiment_name", "host"), self.cfg.get("run_name"))
+            config = {"env": self.env_cfg,
+                      "train": {"runner": self.cfg, "algorithm": self.alg_cfg, "policy": self.policy_cfg},
+                      "logging": options,
+                      "runtime": {"backend": "isaacgym", "num_envs": self.env.num_envs,
+                                  "device": str(self.device), "requested_iterations": num_learning_iterations,
+                                  "start_iteration": self.current_learning_iteration}}
+            self.writer = TrainingLogger(self.log_dir, config, **options)
+        try:
+            result = self._learn(num_learning_iterations, init_at_random_ep_len)
+            exit_code = 0
+            return result
+        finally:
+            if self.writer is not None:
+                self.writer.close(exit_code=exit_code)
+                self.writer = None
+
+    def _learn(self, num_learning_iterations, init_at_random_ep_len=False):
         if init_at_random_ep_len:
             self.env.episode_length_buf = torch.randint_like(self.env.episode_length_buf, high=int(self.env.max_episode_length))
         obs = self.env.get_observations()
@@ -105,6 +135,7 @@ class OnPolicyRunner:
         tot_iter = self.current_learning_iteration + num_learning_iterations
         for it in range(self.current_learning_iteration, tot_iter):
             start = time.time()
+            reward_group_total = torch.zeros(self.num_critics, device=self.device)
             # Rollout
             with torch.inference_mode():
                 for i in range(self.num_steps_per_env):
@@ -113,6 +144,7 @@ class OnPolicyRunner:
                     critic_obs = privileged_obs if privileged_obs is not None else obs
                     obs, critic_obs, rewards, dones = obs.to(self.device), critic_obs.to(self.device), rewards.to(self.device), dones.to(self.device)
                     self.alg.process_env_step(rewards, dones, infos)
+                    reward_group_total += rewards.mean(dim=0)
                     if self.log_dir is not None:
                         # Book keeping
                         if 'episode' in infos:
@@ -173,11 +205,18 @@ class OnPolicyRunner:
         self.writer.add_scalar('Perf/total_fps', fps, locs['it'])
         self.writer.add_scalar('Perf/collection time', locs['collection_time'], locs['it'])
         self.writer.add_scalar('Perf/learning_time', locs['learn_time'], locs['it'])
+        self.writer.add_scalar('Train/total_env_steps', self.tot_timesteps, locs['it'])
+        group_means = (locs['reward_group_total'] / self.num_steps_per_env).tolist()
+        self.writer.add_scalar('Train/reward', sum(group_means), locs['it'])
+        for group, value in zip(self.env_cfg.rewards.reward_groups, group_means):
+            self.writer.add_scalar('Reward/' + group, value, locs['it'])
         if len(locs['rewbuffer']) > 0:
             self.writer.add_scalar('Train/mean_reward', statistics.mean(locs['rewbuffer']), locs['it'])
             self.writer.add_scalar('Train/mean_episode_length', statistics.mean(locs['lenbuffer']), locs['it'])
             self.writer.add_scalar('Train/mean_reward/time', statistics.mean(locs['rewbuffer']), self.tot_time)
             self.writer.add_scalar('Train/mean_episode_length/time', statistics.mean(locs['lenbuffer']), self.tot_time)
+        # Commit a single W&B history row per PPO update, with an explicit x-axis.
+        self.writer.log_buffered(locs['it'] + 1)
 
         str = f" \033[1m Learning iteration {locs['it']}/{self.current_learning_iteration + locs['num_learning_iterations']} \033[0m "
 

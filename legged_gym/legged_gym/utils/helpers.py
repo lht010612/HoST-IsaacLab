@@ -138,6 +138,11 @@ def get_args():
         {"name": "--num_envs", "type": int, "help": "Number of environments to create. Overrides config file if provided."},
         {"name": "--seed", "type": int, "help": "Random seed. Overrides config file if provided."},
         {"name": "--max_iterations", "type": int, "help": "Maximum number of training iterations. Overrides config file if provided."},
+        {"name": "--logger", "type": str, "default": None, "help": "wandb or tensorboard; defaults to repository wandb_config.json"},
+        {"name": "--wandb_project", "type": str, "default": None, "help": "Override W&B project"},
+        {"name": "--wandb_entity", "type": str, "default": None, "help": "Override W&B user or team"},
+        {"name": "--wandb_group", "type": str, "default": None, "help": "Override W&B task group"},
+        {"name": "--wandb_mode", "type": str, "default": None, "help": "online, offline, or disabled"},
     ]
     # parse arguments
     args = gymutil.parse_arguments(

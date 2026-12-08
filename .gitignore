@@ -175,3 +175,21 @@ cython_debug/
 
 
 logs/
+outputs/isaaclab/
+
+# Local training artifacts and machine-specific credentials/tools.
+outputs/
+wandb/
+*.pt
+*.pth
+*.onnx
+*.safetensors
+.repo-sync/
+.tools/
+.env.*
+!.env.example
+.netrc
+.aws/
+.ssh/
+.codex/
+.agents/

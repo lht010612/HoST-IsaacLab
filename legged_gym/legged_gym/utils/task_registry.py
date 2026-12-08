@@ -115,8 +115,19 @@ class TaskRegistry():
             log_dir = os.path.join(log_root, datetime.now().strftime('%b%d_%H-%M-%S') + '_' + train_cfg.runner.run_name)
         
         train_cfg_dict = class_to_dict(train_cfg)
+        # Share repository defaults without importing Isaac Lab or changing the Gym backend.
+        host_root = os.path.dirname(LEGGED_GYM_ROOT_DIR)
+        if host_root not in sys.path:
+            sys.path.insert(0, host_root)
+        from host_lab.logging_config import resolve_logging_config
+        logging_cfg = resolve_logging_config(
+            name or train_cfg.runner.experiment_name, run_name=train_cfg.runner.run_name,
+            backend=getattr(args, "logger", None), project=getattr(args, "wandb_project", None),
+            entity=getattr(args, "wandb_entity", None), group=getattr(args, "wandb_group", None),
+            mode=getattr(args, "wandb_mode", None),
+        )
         if train_cfg.runner_class_name == 'OnPolicyRunner':
-            runner = OnPolicyRunner(env, env_cfg, train_cfg_dict, log_dir, device=args.rl_device)
+            runner = OnPolicyRunner(env, env_cfg, train_cfg_dict, log_dir, device=args.rl_device, logging_cfg=logging_cfg)
         #save resume path before creating a new log_dir
         resume = train_cfg.runner.resume
         if resume:
