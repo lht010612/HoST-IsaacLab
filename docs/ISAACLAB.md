@@ -136,6 +136,10 @@ Isaac Sim 5.1 的 URDF 导入器会给一些没有 visual 几何的辅助 link �
 
 ## 代码对应关系
 
+MuJoCo 跨仿真播放使用单独入口 `./host_lab.sh -m`，见
+[MuJoCo 验证说明](MUJOCO.md)。该入口复用本机 `unitree_mujoco` 的模型资源，
+不启动 Isaac Lab；当前支持两个地面起身任务。
+
 | 文件 | 职责 |
 |---|---|
 | `host_lab/env_cfg.py` | Isaac Lab 场景、物理和 URDF/执行器配置 |

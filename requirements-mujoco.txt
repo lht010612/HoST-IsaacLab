@@ -1,0 +1,2 @@
+# Install in the Python environment already used for HoST (PyTorch and NumPy required).
+mujoco==3.6.0

@@ -5,19 +5,22 @@ The Isaac Lab boundary performs both conversions explicitly.
 """
 
 import math
+from copy import deepcopy
 from types import SimpleNamespace
 
 import torch
 
-from .config import load_config, robot_description
+from .config import config_tree, load_config, robot_description
 from .diagnostics import RolloutDiagnostics
 from .legacy import math as hm
 from .legacy.tasks import GroundTask, GroundProneTask, PlatformTask, SlopeTask, WallTask
 
 
 class TaskState:
-    def __init__(self, task_name, num_envs, device, body_names=None, randomize=True):
+    def __init__(self, task_name, num_envs, device, body_names=None, randomize=True, env_cfg=None):
         self.cfg, self.train_cfg = load_config(task_name)
+        if env_cfg is not None:
+            self.cfg = config_tree(deepcopy(env_cfg))
         self.cfg.env.num_envs = num_envs
         self.task_name = task_name
         self.variant = task_name.removeprefix("g1_")
@@ -90,8 +93,15 @@ class TaskState:
         asset = self.cfg.asset
 
         def body_indices(patterns, exclude=()):
-            return torch.tensor([i for pattern in patterns for i, name in enumerate(self.body_names)
-                                 if pattern in name and not any(x in name for x in exclude)], device=self.device, dtype=torch.long)
+            indices = []
+            for pattern in patterns:
+                matched = [i for i, name in enumerate(self.body_names)
+                           if pattern in name and not any(x in name for x in exclude)]
+                if not matched:
+                    raise ValueError(f"No robot body matches {pattern!r} for {self.task_name}; "
+                                     "check asset body names against the supplied URDF")
+                indices.extend(matched)
+            return torch.tensor(indices, device=self.device, dtype=torch.long)
 
         for prefix in ("left_shoulder", "right_shoulder", "left_knee", "right_knee", "left_foot", "right_foot"):
             setattr(self, prefix + "_indices", body_indices([asset[prefix + "_name"]], ("keyframe", "auxiliary")))
@@ -260,5 +270,5 @@ STATES = {"ground": GroundState, "ground_prone": GroundProneState, "platform": P
           "slope": SlopeState, "wall": WallState}
 
 
-def make_state(task_name, num_envs, device="cpu", body_names=None, randomize=True):
-    return STATES[task_name.removeprefix("g1_")](task_name, num_envs, device, body_names, randomize)
+def make_state(task_name, num_envs, device="cpu", body_names=None, randomize=True, env_cfg=None):
+    return STATES[task_name.removeprefix("g1_")](task_name, num_envs, device, body_names, randomize, env_cfg)

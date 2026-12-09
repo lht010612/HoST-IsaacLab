@@ -4,11 +4,12 @@ set -eo pipefail
 host_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 usage() {
-    printf 'Usage: %s [-l | -t | -p | -s] [options]\n' "$0"
+    printf 'Usage: %s [-l | -t | -p | -s | -m] [options]\n' "$0"
     printf '  -l, --list   List the five Isaac Lab task names and Gymnasium IDs.\n'
     printf '  -t, --train  Train with HoST multi-critic PPO.\n'
     printf '  -p, --play   Play a checkpoint (--checkpoint_path required).\n'
     printf '  -s, --smoke  Check simulation stepping (--task all checks all five).\n'
+    printf '  -m, --mujoco Play a ground-task checkpoint in MuJoCo (--checkpoint_path required).\n'
     printf 'Use an Isaac Lab 2.3 Python environment. Optional variables:\n'
     printf '  HOST_PYTHON, ISAACLAB_PATH, ISAACSIM_PATH\n'
 }
@@ -20,6 +21,10 @@ case "${1:-}" in
     -h|--help|"")
         usage
         exit 0
+        ;;
+    -m|--mujoco)
+        shift
+        exec "${HOST_PYTHON:-python}" "$host_root/scripts/mujoco_play.py" "$@"
         ;;
     -t|--train) host_mode=train ;;
     -p|--play) host_mode=play ;;

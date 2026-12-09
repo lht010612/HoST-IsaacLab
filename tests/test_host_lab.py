@@ -135,6 +135,31 @@ class TaskTests(unittest.TestCase):
         self.assertAlmostEqual(sum(x * x for x in q), 1)
         self.assertEqual(xyzw_to_wxyz([0, 0, 0, 1]), (1, 0, 0, 0))
 
+    def test_source_configs_match_snapshots_and_valid_robot_names(self):
+        from scripts.sync_lab_tasks import LEGACY, VARIANTS, as_dict, load_config as read_source
+
+        namespace = {}
+        read_source(LEGACY / "envs/base/base_config.py", namespace)
+        read_source(LEGACY / "envs/base/legged_robot_config.py", namespace)
+        for variant in VARIANTS:
+            with self.subTest(task=variant):
+                ns = dict(namespace)
+                read_source(LEGACY / f"envs/g1/g1_config_{variant}.py", ns)
+                cfg = as_dict(ns["G1Cfg"]())
+                train = as_dict(ns["G1CfgPPO"]())
+                snapshot, snapshot_train = load_config("g1_" + variant)
+                self.assertEqual(cfg, snapshot, "Source config differs; run scripts/sync_lab_tasks.py")
+                self.assertEqual(train, snapshot_train, "PPO config differs; run scripts/sync_lab_tasks.py")
+                state = make_state("g1_" + variant, 1, randomize=False, env_cfg=cfg)
+                self.assertEqual(len(state.left_foot_indices), 1)
+                self.assertEqual(len(state.right_foot_indices), 1)
+
+    def test_misspelled_body_names_are_rejected_before_rollout(self):
+        cfg, _ = load_config("g1_ground")
+        cfg.asset.right_foot_name = "right_ancle_pitch"
+        with self.assertRaisesRegex(ValueError, "No robot body matches 'right_ancle_pitch'"):
+            make_state("g1_ground", 1, randomize=False, env_cfg=cfg)
+
     def test_platform_and_wall_geometry(self):
         cfg, _ = load_config("g1_platform")
         heights, origins = height_field("platform", cfg.terrain, np.random.default_rng(1))

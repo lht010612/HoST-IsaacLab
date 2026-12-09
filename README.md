@@ -3,6 +3,7 @@
 This repository adds an Isaac Lab 2.3 port of all five G1 standing-up tasks to HoST,
 including the original multi-critic PPO and per-term reward/physics diagnostics.
 See [Isaac Lab setup](docs/ISAACLAB.md) and [two-computer GitHub synchronization](docs/GITHUB_SYNC.md).
+For ground-task checkpoint playback with local Unitree MuJoCo models, see [MuJoCo playback](docs/MUJOCO.md).
 The original Isaac Gym implementation and project attribution are preserved below.
 
 [![arXiv](https://img.shields.io/badge/arXiv-2502.08378-brown)](https://arxiv.org/abs/2502.08378)
