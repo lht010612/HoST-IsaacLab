@@ -122,8 +122,21 @@ checkpoint 后核对策略输出；可以用 `--max_iterations` 修改检查时�
 
 ```bash
 ./host_lab.sh -p --task g1_ground --num_envs 1 \
-  --checkpoint_path /path/to/model_12000.pt --steps 3000
+  --checkpoint_path /path/to/model_12000.pt
 ```
+
+播放默认持续运行，按 `Ctrl+C` 或关闭仿真窗口退出；回合结束后环境会自动重置，
+继续播放同一策略。需要限制总播放步数时，可添加 `--steps 3000`，对应约 60 秒
+仿真时间。快速检查 `--mode smoke` 未指定 `--steps` 时仍默认运行 128 步。
+
+窗口在应用初始化、着色器编译和物理初始化期间可能暂时黑屏。尤其是更新
+显卡驱动后，第一次启动可能需要重新编译着色器。看到 `[HoST] Playing` 才表示
+已加载 checkpoint 并开始播放。`modify_collision_properties` 的警告不等同于
+进程卡死；应结合终端是否继续输出、日志及进程状态判断。
+
+建议使用 `./host_lab.sh -p`，它会检查 Python 版本并准备本次进程的 Isaac Lab
+和 Isaac Sim 路径。直接运行 Python 时需先准备好这两者的环境；若 Conda
+激活脚本仍引用已经移动的目录，应使用本机有效路径。
 
 首次运行会将仓库自带的 URDF 转换为本地 USD，缓存于
 `outputs/isaaclab/assets/g1/`。它不使用在线的 G1 模型。

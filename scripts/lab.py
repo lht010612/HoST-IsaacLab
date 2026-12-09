@@ -38,7 +38,8 @@ def main():
     parser.add_argument("--run_name", default="lab")
     parser.add_argument("--checkpoint_path", default=None)
     parser.add_argument("--seed", type=int, default=1)
-    parser.add_argument("--steps", type=int, default=128, help="Number of steps per task for smoke or play")
+    parser.add_argument("--steps", type=int, default=None,
+                        help="Optional step limit for play (default: unlimited); smoke defaults to 128")
     parser.add_argument("--disable_randomization", action="store_true")
     parser.add_argument("--check_training", action="store_true", help="Smoke test: also run PPO updates and reload the checkpoint")
     parser.add_argument("--log_dir", default=None)
@@ -50,8 +51,11 @@ def main():
     parser.add_argument("--wandb_mode", choices=("online", "offline", "disabled"), default=None)
     AppLauncher.add_app_launcher_args(parser)
     args = parser.parse_args()
-    if args.num_envs < 1 or args.steps < 1 or (args.max_iterations is not None and args.max_iterations < 1):
+    if (args.num_envs < 1 or (args.steps is not None and args.steps < 1)
+            or (args.max_iterations is not None and args.max_iterations < 1)):
         parser.error("num_envs, steps, and max_iterations must be positive")
+    if args.mode == "smoke" and args.steps is None:
+        args.steps = 128
     if args.mode == "play" and not args.checkpoint_path:
         parser.error("play requires --checkpoint_path")
     from host_lab.logging_config import resolve_logging_config
@@ -110,6 +114,8 @@ def main():
             subprocess.run([sys.executable, str(Path(__file__).resolve()), *child_args], check=True)
         return
 
+    print("[HoST] Initializing Isaac Sim. The window may stay black while shaders compile, "
+          "especially after a graphics driver update.", flush=True)
     app = AppLauncher(args).app
     try:
         import gymnasium as gym
@@ -127,6 +133,7 @@ def main():
             env_cfg, train_cfg = load_config(task_name)
             logging_cfg = logging_config(task_name)
             cfg = make_env_cfg(task_name, args.num_envs, args.device, not args.disable_randomization, args.seed)
+            print(f"[HoST] Creating {task_name}: {args.num_envs} environments; waiting for physics initialization.", flush=True)
             env = gym.make(TASKS[task_name], cfg=cfg)
             wrapper = HoSTVecEnv(env)
             try:
@@ -160,17 +167,23 @@ def main():
                                                   (datetime.now().strftime("%Y%m%d_%H%M%S") + "_" + args.run_name))
                     runner = HoSTRunner(wrapper, wrapper.base.task.cfg, train_cfg, log_dir, args.device, logging_cfg)
                     if args.checkpoint_path:
+                        print(f"[HoST] Loading checkpoint: {args.checkpoint_path}", flush=True)
                         runner.load(args.checkpoint_path, optimizer=args.mode == "train")
                     if args.mode == "train":
                         runner.learn(args.max_iterations or train_cfg.runner.max_iterations)
                     else:
                         observation, _ = wrapper.reset()
                         policy = runner.policy()
-                        with torch.inference_mode():
-                            for _ in range(args.steps):
-                                if not app.is_running():
-                                    break
-                                observation, _, _, _, _ = wrapper.step(policy(observation.to(args.device)))
+                        limit = f"{args.steps} steps" if args.steps is not None else "no step limit"
+                        print(f"[HoST] Playing {task_name} with {limit}. Ctrl+C or close the window to stop.", flush=True)
+                        step = 0
+                        try:
+                            with torch.inference_mode():
+                                while app.is_running() and (args.steps is None or step < args.steps):
+                                    observation, _, _, _, _ = wrapper.step(policy(observation.to(args.device)))
+                                    step += 1
+                        except KeyboardInterrupt:
+                            print("[HoST] Playback stopped.", flush=True)
             finally:
                 wrapper.close()
     finally:
